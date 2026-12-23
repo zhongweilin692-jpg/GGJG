@@ -80,6 +80,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
 <div class="wrap">
 <header>
   <h1>OZON 改价工作台</h1>
+  <span class="badge b-info" id="verBadge">—</span>
   <span class="sub">多店铺 · 定价表「SKU名称」↔ 店铺货号完全一致匹配 · API 直接改最高价，无需价格更新表</span>
 </header>
 
@@ -490,9 +491,12 @@ function exportCSV(){
 }
 
 async function loadVersion(){
-  const v=await api('/api/version');
-  $('curVer').value='v'+v.version;
-  $('updateRepo').value=v.repo||'';
+  try{
+    const v=await api('/api/version');
+    $('curVer').value='v'+v.version;
+    $('updateRepo').value=v.repo||'';
+    $('verBadge').textContent='v'+v.version;
+  }catch(e){ $('verBadge').textContent='未连接服务'; }
 }
 async function saveRepo(){
   await api('/api/config',{update_repo:$('updateRepo').value.trim()});

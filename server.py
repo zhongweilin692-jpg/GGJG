@@ -5,7 +5,7 @@
       → 与定价表(SKU名称->目标售价, 增税后)按货号完全一致匹配
       → /v1/product/import/prices 直接改最高价，无需下载/回传价格更新表。
 """
-import json, os, sys, time, threading, hashlib, traceback, re, io, base64, shutil
+import json, os, sys, time, threading, hashlib, traceback, re, io, base64, shutil, webbrowser
 import urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,7 +16,7 @@ os.makedirs(DATA, exist_ok=True)
 CONFIG_PATH = os.path.join(DATA, "config.json")
 OZON = "https://api-seller.ozon.ru"
 PORT = 8765
-VERSION = "1.2.3"
+VERSION = "1.2.5"
 RAW = "https://raw.githubusercontent.com"
 UPDATE_FILES = {"server.py", "index.html", "README.md", "requirements.txt", "start.bat", "version.json"}
 
@@ -523,12 +523,21 @@ def ver_tuple(v):
     except Exception:
         return (0,)
 
+def remote_sources(repo, fname):
+    return [f"https://cdn.jsdelivr.net/gh/{repo}@main/{fname}",
+            f"{RAW}/{repo}/main/{fname}"]
+
 def fetch_remote_version(repo):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo or ""):
         raise ValueError("更新源格式应为 owner/repo")
-    url = f"{RAW}/{repo}/main/version.json"
-    with urllib.request.urlopen(url, timeout=25) as r:
-        return json.loads(r.read().decode("utf-8"))
+    last = None
+    for url in remote_sources(repo, "version.json"):
+        try:
+            with urllib.request.urlopen(url, timeout=10) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except Exception as e:
+            last = e
+    raise last
 
 def do_update(repo):
     meta = fetch_remote_version(repo)
@@ -538,10 +547,17 @@ def do_update(repo):
     os.makedirs(bak, exist_ok=True)
     downloaded = {}
     for f in files:
-        with urllib.request.urlopen(f"{RAW}/{repo}/main/{f}", timeout=60) as r:
-            data = r.read()
+        data = None
+        last = None
+        for url in remote_sources(repo, f):
+            try:
+                with urllib.request.urlopen(url, timeout=60) as r:
+                    data = r.read()
+                break
+            except Exception as e:
+                last = e
         if not data:
-            raise RuntimeError(f"下载 {f} 为空，已中止")
+            raise RuntimeError(f"下载 {f} 失败: {last}，已中止")
         downloaded[f] = data
     for f, data in downloaded.items():
         cur = os.path.join(BASE, f)
@@ -743,12 +759,27 @@ class H(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     allow_reuse_address = False   # Windows下防止同端口重复绑定
 
+def open_browser(url):
+    try:
+        if sys.platform == "win32":
+            os.startfile(url)
+        else:
+            webbrowser.open(url)
+    except Exception:
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+
 if __name__ == "__main__":
+    url = f"http://127.0.0.1:{PORT}"
     try:
         srv = Server(("127.0.0.1", PORT), H)
     except OSError:
-        print(f"[启动失败] 端口 {PORT} 已被占用——本机已有一个工作台在运行。", flush=True)
-        print(f"无需重复启动，直接用浏览器打开: http://127.0.0.1:{PORT}", flush=True)
-        sys.exit(1)
-    print(f"OZON 改价工作台已启动: http://127.0.0.1:{PORT}", flush=True)
+        print(f"[提示] 工作台已在运行，正在为你打开 {url} （本窗口稍后自动关闭）", flush=True)
+        open_browser(url)
+        time.sleep(2)
+        sys.exit(0)
+    print(f"OZON 改价工作台已启动: {url}  （关闭本窗口即退出服务）", flush=True)
+    threading.Timer(0.8, lambda: open_browser(url)).start()
     srv.serve_forever()

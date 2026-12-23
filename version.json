@@ -1,5 +1,5 @@
 {
-  "version": "1.2.3",
+  "version": "1.2.5",
   "files": ["server.py", "index.html"],
-  "notes": "修复：直接双击index.html打开时给出醒目提示；端口被占用时明确提示已有实例运行；定价表表头自动识别+手动可改"
+  "notes": "start.bat 已运行时直接打开浏览器不再闪退；唤起浏览器改用系统默认方式更可靠"
 }
