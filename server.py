@@ -16,7 +16,7 @@ os.makedirs(DATA, exist_ok=True)
 CONFIG_PATH = os.path.join(DATA, "config.json")
 OZON = "https://api-seller.ozon.ru"
 PORT = 8765
-VERSION = "1.2.2"
+VERSION = "1.2.3"
 RAW = "https://raw.githubusercontent.com"
 UPDATE_FILES = {"server.py", "index.html", "README.md", "requirements.txt", "start.bat", "version.json"}
 
@@ -740,6 +740,15 @@ class H(BaseHTTPRequestHandler):
         else:
             self._send(404, {"error": "not found"})
 
+class Server(ThreadingHTTPServer):
+    allow_reuse_address = False   # Windows下防止同端口重复绑定
+
 if __name__ == "__main__":
+    try:
+        srv = Server(("127.0.0.1", PORT), H)
+    except OSError:
+        print(f"[启动失败] 端口 {PORT} 已被占用——本机已有一个工作台在运行。", flush=True)
+        print(f"无需重复启动，直接用浏览器打开: http://127.0.0.1:{PORT}", flush=True)
+        sys.exit(1)
     print(f"OZON 改价工作台已启动: http://127.0.0.1:{PORT}", flush=True)
-    ThreadingHTTPServer(("127.0.0.1", PORT), H).serve_forever()
+    srv.serve_forever()

@@ -245,7 +245,13 @@ async function api(path,body){
 }
 
 async function init(){
-  const s=await api('/api/state');
+  let s;
+  try{ s=await api('/api/state'); }
+  catch(e){
+    document.body.insertAdjacentHTML('afterbegin',
+      '<div style="background:var(--red);color:#fff;padding:14px 18px;font-size:14px;text-align:center">⚠ 未连接到本地服务。请先运行 start.bat（或 python server.py），再用浏览器访问 <b>http://127.0.0.1:8765</b> ——不要直接双击打开 index.html。</div>');
+    return;
+  }
   stores=s.stores;active=s.active;
   $('currency').value=s.config.currency||'CNY';
   $('pricingPath').value=s.config.pricing_path||'';
@@ -269,7 +275,9 @@ function renderStores(){
 async function refreshStores(){const s=await api('/api/state');stores=s.stores;active=s.active;renderStores();}
 
 async function addStore(){
-  const r=await api('/api/stores/add',{name:$('sName').value,client_id:$('sCid').value,api_key:$('sKey').value});
+  let r;
+  try{ r=await api('/api/stores/add',{name:$('sName').value,client_id:$('sCid').value,api_key:$('sKey').value}); }
+  catch(e){ $('storeMsg').textContent='请求失败：本地服务未运行，请通过 http://127.0.0.1:8765 访问';$('storeMsg').className='msg err'; return; }
   $('storeMsg').textContent=r.msg;$('storeMsg').className='msg '+(r.ok?'ok':'err');
   if(r.ok){$('sName').value='';$('sCid').value='';$('sKey').value='';await refreshStores();}
 }
