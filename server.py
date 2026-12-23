@@ -5,7 +5,7 @@
       → 与定价表(SKU名称->目标售价, 增税后)按货号完全一致匹配
       → /v1/product/import/prices 直接改最高价，无需下载/回传价格更新表。
 """
-import json, os, sys, time, threading, hashlib, traceback, re, io, base64, shutil, webbrowser
+import json, os, sys, time, threading, hashlib, traceback, re, io, base64, shutil, webbrowser, subprocess
 import urllib.request, urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,7 +16,7 @@ os.makedirs(DATA, exist_ok=True)
 CONFIG_PATH = os.path.join(DATA, "config.json")
 OZON = "https://api-seller.ozon.ru"
 PORT = 8765
-VERSION = "1.2.5"
+VERSION = "1.2.7"
 RAW = "https://raw.githubusercontent.com"
 UPDATE_FILES = {"server.py", "index.html", "README.md", "requirements.txt", "start.bat", "version.json"}
 
@@ -760,19 +760,38 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = False   # Windows下防止同端口重复绑定
 
 def open_browser(url):
-    try:
-        if sys.platform == "win32":
-            os.startfile(url)
-        else:
-            webbrowser.open(url)
-    except Exception:
+    """优先直接启动Edge/Chrome（绕过可能被劫持的URL关联），再退回系统方式"""
+    if sys.platform == "win32":
+        paths = [
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+        ]
+        for p in paths:
+            if os.path.exists(p):
+                try:
+                    subprocess.Popen([p, "--new-window", url])
+                    return True
+                except Exception:
+                    continue
         try:
-            webbrowser.open(url)
+            os.startfile(url)
+            return True
         except Exception:
             pass
+    try:
+        webbrowser.open(url)
+        return True
+    except Exception:
+        return False
 
 if __name__ == "__main__":
     url = f"http://127.0.0.1:{PORT}"
+    if "--open" in sys.argv:
+        open_browser(url)
+        sys.exit(0)
     try:
         srv = Server(("127.0.0.1", PORT), H)
     except OSError:

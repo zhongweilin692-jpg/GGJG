@@ -1,5 +1,5 @@
 {
-  "version": "1.2.5",
+  "version": "1.2.7",
   "files": ["server.py", "index.html"],
-  "notes": "start.bat 已运行时直接打开浏览器不再闪退；唤起浏览器改用系统默认方式更可靠"
+  "notes": "浏览器改为强制新窗口打开；新增「打开工作台.html」双击即开"
 }
