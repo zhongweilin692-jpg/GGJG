@@ -16,7 +16,7 @@ os.makedirs(DATA, exist_ok=True)
 CONFIG_PATH = os.path.join(DATA, "config.json")
 OZON = "https://api-seller.ozon.ru"
 PORT = 8765
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 RAW = "https://raw.githubusercontent.com"
 UPDATE_FILES = {"server.py", "index.html", "README.md", "requirements.txt", "start.bat", "version.json"}
 
@@ -26,6 +26,9 @@ DEFAULTS = {
     "currency": "CNY",
     "pricing_path": "",
     "sheet": "增税后",
+    "sku_col": "auto",      # 定价表SKU名称列，如 A；auto=自动识别
+    "price_col": "auto",    # 目标售价列，如 G；auto=自动识别
+    "data_start": "auto",   # 数据起始行号；auto=表头行下一行
     "update_repo": "zhongweilin692-jpg/GGJG",  # GitHub 更新源 owner/repo（仅下载代码，密钥永不上传）
 }
 
@@ -67,42 +70,99 @@ ITEMS_STORE = ""     # 当前 ITEMS 属于哪个店铺
 PUSH = {"running": False, "total": 0, "done": 0, "ok": 0, "fail": 0, "results": [], "error": ""}
 
 # ---------- 定价表 ----------
-def cache_key(path, sheet):
+def cache_key(path, sheet, cfg):
     st = os.stat(path)
-    raw = f"{path}|{st.st_mtime_ns}|{st.st_size}|{sheet}"
+    raw = (f"{path}|{st.st_mtime_ns}|{st.st_size}|{sheet}|"
+           f"{cfg.get('sku_col','auto')}|{cfg.get('price_col','auto')}|{cfg.get('data_start','auto')}")
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:20]
 
-def parse_pricing(path, sheet):
-    key = cache_key(path, sheet)
+def col_idx(s):
+    """列字母转0基索引，非法返回None"""
+    s = str(s).strip().upper()
+    if not s or not all("A" <= ch <= "Z" for ch in s):
+        return None
+    n = 0
+    for ch in s:
+        n = n * 26 + (ord(ch) - 64)
+    return n - 1
+
+def col_letter(i):
+    s = ""
+    i += 1
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+def detect_layout(ws):
+    """在前40行寻找同时含SKU名称列和目标售价列的表头行（忽略空格，兼容常见别名）"""
+    sku_kw = ("SKU名称", "SKU名", "货号")
+    price_kw = ("目标售价", "目标价")
+    for i, row in enumerate(ws.iter_rows(min_row=1, max_row=40, values_only=True), start=1):
+        si = pi = None
+        for j, c in enumerate(row):
+            c = str(c).replace(" ", "").replace("\u3000", "").upper() if c is not None else ""
+            if not c:
+                continue
+            if si is None and any(k.upper() in c for k in sku_kw):
+                si = j
+            if pi is None and any(k in c for k in price_kw):
+                pi = j
+        if si is not None and pi is not None:
+            return i, si, pi
+    return None
+
+def parse_pricing(path, sheet, cfg):
+    key = cache_key(path, sheet, cfg)
     cf = os.path.join(DATA, f"cache_{key}.json")
     if os.path.exists(cf):
         PARSE.update(stage=f"读取定价表缓存 ({sheet})", progress=60)
         with open(cf, encoding="utf-8") as f:
             d = json.load(f)
-        return d["map"], set(d["conflicts"]), d["rows"]
+        lay = d.get("layout")
+        return d["map"], set(d["conflicts"]), d["rows"], (f"表头第{lay[0]}行 · SKU名称{col_letter(lay[1])}列 · 目标售价{col_letter(lay[2])}列" if lay else "")
     import openpyxl
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     if sheet not in wb.sheetnames:
         names = wb.sheetnames; wb.close()
         raise ValueError(f"定价表中没有工作表「{sheet}」，现有: {names}")
     ws = wb[sheet]
-    total = max(ws.max_row - 32, 1)
+    si = col_idx(cfg.get("sku_col")) if str(cfg.get("sku_col", "auto")).strip().lower() != "auto" else None
+    pi = col_idx(cfg.get("price_col")) if str(cfg.get("price_col", "auto")).strip().lower() != "auto" else None
+    ds = str(cfg.get("data_start", "auto")).strip()
+    di = int(ds) if ds.isdigit() else None
+    layout = None
+    if si is not None and pi is not None and di:
+        layout = (di - 1, si, pi)          # 手动指定：数据起始行-1 视为表头行
+    else:
+        PARSE.update(stage="自动识别定价表表头", progress=5)
+        d = detect_layout(ws)
+        if d:
+            layout = d
+        elif si is not None and pi is not None:
+            layout = ((di or 32) - 1, si, pi)
+        else:
+            wb.close()
+            raise ValueError("未能自动识别定价表前40行中的「SKU名称」「目标售价」表头，请在高级设置手动填写工作表名、SKU列、目标售价列和数据起始行")
+    hdr, si, pi = layout
+    layout_desc = f"表头第{hdr}行 · SKU名称{col_letter(si)}列 · 目标售价{col_letter(pi)}列"
+    total = max(ws.max_row - hdr, 1)
     pmap, conflicts, rows = {}, set(), 0
-    for i, row in enumerate(ws.iter_rows(min_row=33, max_col=7, values_only=True)):
-        a = row[0] if len(row) > 0 else None
+    for i, row in enumerate(ws.iter_rows(min_row=hdr + 1, values_only=True)):
+        a = row[si] if len(row) > si else None
         if a:
             k = str(a).strip()
-            g = row[6] if len(row) > 6 else None
+            g = row[pi] if len(row) > pi else None
             if k in pmap and pmap[k] != g:
                 conflicts.add(k)
             pmap[k] = g
             rows += 1
         if i % 20000 == 0:
-            PARSE.update(stage=f"解析定价表「{sheet}」", progress=min(55 + int(i / total * 20), 75))
+            PARSE.update(stage=f"解析定价表「{sheet}」", progress=min(8 + int(i / total * 45), 55))
     wb.close()
     with open(cf, "w", encoding="utf-8") as f:
-        json.dump({"map": pmap, "conflicts": sorted(conflicts), "rows": rows}, f, ensure_ascii=False)
-    return pmap, conflicts, rows
+        json.dump({"map": pmap, "conflicts": sorted(conflicts), "rows": rows, "layout": layout}, f, ensure_ascii=False)
+    return pmap, conflicts, rows, layout_desc
 
 # ---------- OZON API ----------
 def ozon_post(path, body, store, timeout=60, retries=3, method="POST"):
@@ -314,10 +374,11 @@ def do_parse():
             x["elastic_mode"] = info["mode"] if info else ""
         update_history(store["client_id"], tpl)
         PARSE.update(stage="解析定价表", progress=55)
-        pmap, conflicts, rows = parse_pricing(cfg["pricing_path"], cfg["sheet"])
+        pmap, conflicts, rows, layout = parse_pricing(cfg["pricing_path"], cfg["sheet"], cfg)
         PARSE.update(stage="匹配货号", progress=80)
         items, stats = match_items(tpl, pmap, conflicts, cfg["sheet"], rows)
         stats["store"] = store["name"]
+        stats["layout"] = layout
         with LOCK:
             ITEMS = items
             ITEMS_STORE = store["name"]
@@ -339,10 +400,11 @@ def do_sync():
             store_name = ITEMS_STORE
         if not base:
             raise RuntimeError("请先拉取店铺商品，再同步定价表")
-        pmap, conflicts, rows = parse_pricing(cfg["pricing_path"], cfg["sheet"])
+        pmap, conflicts, rows, layout = parse_pricing(cfg["pricing_path"], cfg["sheet"], cfg)
         PARSE.update(stage="重新匹配货号", progress=85)
         items, stats = match_items(base, pmap, conflicts, cfg["sheet"], rows)
         stats["store"] = store_name
+        stats["layout"] = layout
         with LOCK:
             ITEMS = items
         PARSE.update(stage="完成", progress=100, stats=stats)
@@ -518,7 +580,7 @@ class H(BaseHTTPRequestHandler):
             cfg = load_config()
             stores = [{"name": s["name"], "client_id": s["client_id"], "key_masked": mask_key(s["api_key"])}
                       for s in cfg.get("stores") or []]
-            self._send(200, {"config": {"currency": cfg["currency"], "pricing_path": cfg["pricing_path"], "sheet": cfg["sheet"]},
+            self._send(200, {"config": {k: cfg[k] for k in ("currency", "pricing_path", "sheet", "sku_col", "price_col", "data_start")},
                              "stores": stores, "active": cfg.get("active", 0),
                              "parse": PARSE, "push": PUSH, "items_ready": bool(ITEMS), "items_store": ITEMS_STORE})
         elif self.path == "/api/version":
@@ -541,7 +603,7 @@ class H(BaseHTTPRequestHandler):
         cfg = load_config()
 
         if self.path == "/api/config":
-            for k in ("currency", "pricing_path", "sheet", "update_repo"):
+            for k in ("currency", "pricing_path", "sheet", "update_repo", "sku_col", "price_col", "data_start"):
                 if k in body and body[k] is not None:
                     cfg[k] = str(body[k]).strip()
             save_config(cfg)

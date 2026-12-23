@@ -131,10 +131,14 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
   <h2><span class="step">2</span>拉取店铺商品并匹配定价表</h2>
   <div class="row">
     <div class="field wide"><label>定价表路径（含「SKU名称」「目标售价（元）」）</label><input id="pricingPath"></div>
-    <div class="field" style="max-width:150px"><label>工作表（固定）</label>
-      <select id="sheet" disabled><option>增税后</option></select>
-    </div>
+    <div class="field" style="max-width:180px"><label>工作表名（可改）</label><input id="sheet" placeholder="增税后"></div>
     <button class="ghost" onclick="saveConfig()">保存路径</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <div class="field" style="max-width:140px"><label>SKU名称列（auto=自动）</label><input id="skuCol" placeholder="auto"></div>
+    <div class="field" style="max-width:150px"><label>目标售价列（auto=自动）</label><input id="priceCol" placeholder="auto"></div>
+    <div class="field" style="max-width:160px"><label>数据起始行（auto=自动）</label><input id="dataStart" placeholder="auto"></div>
+    <span class="note">默认自动识别前40行中含「SKU名称」「目标售价」的表头行；别人的表结构不同也能用，识别失败时手动填列字母（如 A、G）和行号。</span>
   </div>
   <div class="row" style="margin-top:10px">
     <button class="primary" id="parseBtn" onclick="startParse()">拉取店铺商品并匹配</button>
@@ -245,6 +249,10 @@ async function init(){
   stores=s.stores;active=s.active;
   $('currency').value=s.config.currency||'CNY';
   $('pricingPath').value=s.config.pricing_path||'';
+  $('sheet').value=s.config.sheet||'增税后';
+  $('skuCol').value=s.config.sku_col||'auto';
+  $('priceCol').value=s.config.price_col||'auto';
+  $('dataStart').value=s.config.data_start||'auto';
   renderStores();
   if(s.items_ready){const d=await api('/api/items');items=d.items;stats=d.stats;afterParse();}
 }
@@ -310,7 +318,8 @@ function resetPreview(){
 }
 
 async function saveConfig(){
-  await api('/api/config',{currency:$('currency').value,pricing_path:$('pricingPath').value,sheet:$('sheet').value});
+  await api('/api/config',{currency:$('currency').value,pricing_path:$('pricingPath').value,sheet:$('sheet').value,
+    sku_col:$('skuCol').value.trim()||'auto',price_col:$('priceCol').value.trim()||'auto',data_start:$('dataStart').value.trim()||'auto'});
   $('cfgMsg').textContent='配置已保存';$('cfgMsg').className='msg ok';
 }
 
@@ -344,7 +353,7 @@ async function pollParse(){
   if(s.parse.running){setTimeout(pollParse,800);return;}
   const d=await api('/api/items');items=d.items;stats=d.stats;
   $('parseBtn').disabled=false;$('syncBtn').disabled=false;
-  $('parseMsg').textContent=`完成：「${stats.store}」${stats.total} 个商品，可改价 ${stats.ok} 个，未匹配 ${stats.unmatched} 个`;$('parseMsg').className='msg ok';
+  $('parseMsg').textContent=`完成：「${stats.store}」${stats.total} 个商品，可改价 ${stats.ok} 个，未匹配 ${stats.unmatched} 个`+(stats.layout?`（定价表：${stats.layout}）`:'');$('parseMsg').className='msg ok';
   afterParse();
 }
 
