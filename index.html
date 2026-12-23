@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OZON 改价工作台</title>
+<style>
+:root{
+  --bg:#f4f6f9; --card:#ffffff; --border:#e2e6ec; --text:#1c2430; --muted:#6b7686;
+  --blue:#1e6fd9; --blue-bg:#eaf2fd; --green:#178a4c; --green-bg:#e7f6ee;
+  --red:#c93a3a; --red-bg:#fdecec; --amber:#a86a00; --amber-bg:#fdf3e0;
+  --gray-bg:#eef1f5;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Microsoft YaHei","Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+.wrap{max-width:1280px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;align-items:baseline;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+header h1{font-size:22px}
+header .sub{color:var(--muted);font-size:13px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:18px;margin-bottom:16px}
+.card h2{font-size:15px;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.step{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--blue);color:#fff;font-size:12px;flex:none}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+.field{display:flex;flex-direction:column;gap:5px;flex:1;min-width:160px}
+.field label{font-size:12px;color:var(--muted)}
+.field input,.field select,.field textarea{border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-size:13px;background:#fff;color:var(--text);font-family:inherit}
+.field input:focus,.field select:focus,.field textarea:focus{outline:2px solid var(--blue-bg);border-color:var(--blue)}
+.field.wide{flex:3;min-width:300px}
+button{border:none;border-radius:6px;padding:9px 18px;font-size:13px;cursor:pointer;background:var(--gray-bg);color:var(--text)}
+button:hover{filter:brightness(.96)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.primary{background:var(--blue);color:#fff}
+button.danger{background:var(--red);color:#fff}
+button.ghost{background:#fff;border:1px solid var(--border)}
+button.mini{padding:4px 10px;font-size:12px}
+.msg{font-size:13px;margin-top:10px;min-height:18px}
+.msg.ok{color:var(--green)} .msg.err{color:var(--red)} .msg.info{color:var(--muted)}
+.bar{height:8px;background:var(--gray-bg);border-radius:4px;overflow:hidden;margin-top:10px}
+.bar>div{height:100%;background:var(--blue);width:0;transition:width .4s}
+.stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.stat{flex:1;min-width:120px;border:1px solid var(--border);border-radius:8px;padding:12px 14px;background:#fff}
+.stat .n{font-size:24px;font-weight:700}
+.stat .t{font-size:12px;color:var(--muted);margin-top:2px}
+.stat.g .n{color:var(--green)} .stat.r .n{color:var(--red)} .stat.a .n{color:var(--amber)} .stat.b .n{color:var(--blue)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tab{padding:6px 14px;border-radius:16px;border:1px solid var(--border);background:#fff;cursor:pointer;font-size:13px}
+.tab.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.toolbar input[type=text]{border:1px solid var(--border);border-radius:6px;padding:7px 10px;width:260px;font-size:13px}
+.toolbar .spacer{flex:1}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--border);text-align:left;white-space:nowrap}
+th{background:var(--gray-bg);font-weight:600;position:sticky;top:0}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.tblbox{max-height:520px;overflow:auto;border:1px solid var(--border);border-radius:8px}
+.badge{display:inline-block;padding:2px 9px;border-radius:10px;font-size:12px}
+.b-ok{background:var(--green-bg);color:var(--green)}
+.b-warn{background:var(--amber-bg);color:var(--amber)}
+.b-unmatched{background:var(--red-bg);color:var(--red)}
+.b-same{background:var(--gray-bg);color:var(--muted)}
+.b-info{background:var(--blue-bg);color:var(--blue)}
+.up{color:var(--red)} .down{color:var(--green)}
+.pager{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;color:var(--muted)}
+.note{font-size:12px;color:var(--muted);line-height:1.7}
+.pushbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.modal-mask{position:fixed;inset:0;background:rgba(20,28,40,.45);display:none;align-items:center;justify-content:center;z-index:50}
+.modal{background:#fff;border-radius:10px;padding:24px;max-width:480px;width:92%}
+.modal h3{font-size:16px;margin-bottom:12px}
+.modal p{font-size:13px;line-height:1.8;color:var(--text);margin-bottom:8px}
+.modal .btns{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+.hidden{display:none}
+#toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 20px;border-radius:8px;font-size:13px;display:none;z-index:60}
+.resultlist{max-height:260px;overflow:auto;border:1px solid var(--border);border-radius:8px;margin-top:10px}
+.storetbl{border:1px solid var(--border);border-radius:8px;overflow:auto;margin:10px 0;max-height:220px}
+.storetbl tr.on{background:var(--blue-bg)}
+.subhead{font-size:13px;font-weight:600;margin:14px 0 8px;color:var(--text)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>OZON 改价工作台</h1>
+  <span class="sub">多店铺 · 定价表「SKU名称」↔ 店铺货号完全一致匹配 · API 直接改最高价，无需价格更新表</span>
+</header>
+
+<!-- 1 店铺API -->
+<div class="card">
+  <h2><span class="step">1</span>店铺 API 管理（OZON 卖家后台 → 设置 → API 密钥）</h2>
+  <div class="row">
+    <div class="field" style="max-width:320px"><label>当前操作店铺</label>
+      <select id="storeSelect" onchange="selectStore(this.value)"></select>
+    </div>
+    <button class="primary" onclick="testConn()">测试连接</button>
+    <div class="field" style="max-width:140px"><label>默认货币</label>
+      <select id="currency"><option value="CNY">CNY 人民币</option><option value="RUB">RUB 卢布</option><option value="USD">USD 美元</option></select>
+    </div>
+    <button class="ghost" onclick="saveConfig()">保存货币</button>
+  </div>
+  <div class="msg info" id="cfgMsg"></div>
+
+  <div class="storetbl">
+    <table>
+      <thead><tr><th>店铺名</th><th>Client-Id</th><th>API密钥</th><th>操作</th></tr></thead>
+      <tbody id="storeBody"></tbody>
+    </table>
+  </div>
+
+  <div class="subhead">单独添加</div>
+  <div class="row">
+    <div class="field"><label>店铺名</label><input id="sName" placeholder="例如 OZ-ATSR"></div>
+    <div class="field"><label>Client ID</label><input id="sCid" placeholder="例如 2871313"></div>
+    <div class="field" style="flex:2"><label>API密钥</label><input id="sKey" type="password" placeholder="粘贴 API 密钥"></div>
+    <button class="primary" onclick="addStore()">添加</button>
+  </div>
+
+  <div class="subhead">批量添加（格式：店铺名 / Client ID / API密钥，每行一个店铺）</div>
+  <div class="row">
+    <div class="field wide"><textarea id="bulkText" rows="4" placeholder="从 Excel 直接复制粘贴（Tab分隔）或手动输入，例如：&#10;OZ-ATSR,2871313,4eb95e84-0844-xxxx-xxxx-xxxxxxxxxxxx&#10;店铺B,1234567,xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"></textarea></div>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button class="primary" onclick="bulkAddText()">批量添加文本</button>
+    <input type="file" id="xlsxFile" accept=".xlsx,.xlsm" style="font-size:13px">
+    <button class="ghost" onclick="bulkAddXlsx()">导入 xlsx 文件</button>
+    <span class="note">密钥仅保存在本机 data/config.json</span>
+  </div>
+  <div class="msg info" id="storeMsg"></div>
+</div>
+
+<!-- 2 数据 -->
+<div class="card">
+  <h2><span class="step">2</span>拉取店铺商品并匹配定价表</h2>
+  <div class="row">
+    <div class="field wide"><label>定价表路径（含「SKU名称」「目标售价（元）」）</label><input id="pricingPath"></div>
+    <div class="field" style="max-width:150px"><label>工作表（固定）</label>
+      <select id="sheet" disabled><option>增税后</option></select>
+    </div>
+    <button class="ghost" onclick="saveConfig()">保存路径</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button class="primary" id="parseBtn" onclick="startParse()">拉取店铺商品并匹配</button>
+    <button class="ghost" id="syncBtn" onclick="startSync()">同步定价表</button>
+    <span class="note">在电脑里修改并保存定价表后，点「同步定价表」即可更新匹配，无需重新拉取商品。首次拉取直接读最新文件。</span>
+  </div>
+  <div class="bar"><div id="parseBar"></div></div>
+  <div class="msg info" id="parseMsg">先添加并选择店铺API。定价表首次解析约1–3分钟，之后走缓存；商品名称并行拉取提速。</div>
+</div>
+
+<!-- 3 预览 -->
+<div class="card hidden" id="previewCard">
+  <h2><span class="step">3</span>匹配预览与筛选 <span class="note" id="previewStore"></span></h2>
+  <div class="stats" id="stats"></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="toolbar">
+    <input type="text" id="search" placeholder="搜索货号 / 商品名…" oninput="renderTable()">
+    <select id="elasticFilter" onchange="page=0;renderTable()" style="border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:13px">
+      <option value="">全部弹性状态</option>
+      <option>已加入弹性</option>
+      <option>加入过已退出</option>
+      <option>未加入过</option>
+    </select>
+    <button class="ghost" onclick="selectFiltered(true)">全选当前筛选</button>
+    <button class="ghost" onclick="selectFiltered(false)">取消全选</button>
+    <button class="ghost" onclick="exportUnmatched()">导出未匹配 CSV</button>
+    <div class="spacer"></div>
+    <span class="note" id="selInfo"></span>
+  </div>
+  <div class="tblbox">
+    <table>
+      <thead><tr>
+        <th><input type="checkbox" id="checkAll" onclick="togglePage(this.checked)"></th>
+        <th>货号</th><th>商品名</th>
+        <th>当前划线价</th><th>当前最高价</th>
+        <th>新划线价</th><th>新最高价</th><th>变动</th><th>状态</th><th>弹性状态</th><th>备注</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div class="pager">
+    <button class="ghost" onclick="page--;renderTable()">上一页</button>
+    <span id="pageInfo"></span>
+    <button class="ghost" onclick="page++;renderTable()">下一页</button>
+  </div>
+</div>
+
+<!-- 4 推送 -->
+<div class="card hidden" id="pushCard">
+  <h2><span class="step">4</span>推送改价到 OZON</h2>
+  <div class="pushbar">
+    <button class="danger" id="pushBtn" onclick="confirmPush()">推送选中产品改价</button>
+    <button class="ghost" onclick="exportCSV()">导出结果 CSV</button>
+    <span class="note">接口 /v1/product/import/prices · price=新最高价 · old_price=当前划线价(保持) · 每批≤1000条</span>
+  </div>
+  <div class="bar"><div id="pushBar"></div></div>
+  <div class="msg info" id="pushMsg"></div>
+  <div class="resultlist hidden" id="resultBox">
+    <table><thead><tr><th>货号</th><th>结果</th><th>说明</th></tr></thead><tbody id="resultBody"></tbody></table>
+  </div>
+</div>
+
+<p class="note">安全说明：只在你点击「推送」并确认后才调用 OZON 改价接口；切换店铺后需重新拉取该店铺商品。未匹配 / 价格异常 / 无变化的产品默认不勾选。<br>
+弹性状态说明：「已加入弹性」来自官方促销活动参与名单（GET /v1/actions + /v2/actions/products，准确实时）；「加入过已退出」=本地历史曾参与、当前未参与；「未加入过」=自跟踪以来未观察到参与（OZON API 不开放启用前的平台历史）。悬停弹性标签可查看活动名称与当前提升幅度。</p>
+
+<!-- 5 版本更新 -->
+<div class="card">
+  <h2>版本与更新</h2>
+  <div class="row">
+    <div class="field" style="max-width:160px"><label>当前版本</label><input id="curVer" disabled></div>
+    <div class="field wide"><label>GitHub 更新源（owner/repo，只下载代码，密钥永不上传）</label><input id="updateRepo" placeholder="例如 yourname/ozon-price-workbench"></div>
+    <button class="ghost" onclick="saveRepo()">保存更新源</button>
+    <button class="primary" onclick="checkUpdate()">检查更新</button>
+  </div>
+  <div class="msg info" id="updMsg">密钥、弹性历史、缓存仅保存在本机 data/ 目录（已被 .gitignore 排除），不会随代码分享或上传。</div>
+</div>
+</div>
+
+<div class="modal-mask" id="modalMask">
+  <div class="modal">
+    <h3>确认推送改价</h3>
+    <p id="modalText"></p>
+    <p style="color:var(--red)">此操作会直接修改线上店铺价格，请确认预览无误。</p>
+    <div class="btns">
+      <button class="ghost" onclick="hideModal()">取消</button>
+      <button class="danger" onclick="doPush()">确认推送</button>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+let items=[], stats=null, selected=new Set(), filter='all', page=0, pushResults=[], stores=[], active=0;
+const PAGE=100;
+const $=id=>document.getElementById(id);
+const fmt=v=>v==null?'—':Number(v).toFixed(2);
+const STATUS={ok:['可改价','b-ok'],warn:['价格异常','b-warn'],unmatched:['未匹配','b-unmatched'],same:['无变化','b-same']};
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',3000);}
+async function api(path,body){
+  const opt=body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{};
+  const r=await fetch(path,opt);return r.json();
+}
+
+async function init(){
+  const s=await api('/api/state');
+  stores=s.stores;active=s.active;
+  $('currency').value=s.config.currency||'CNY';
+  $('pricingPath').value=s.config.pricing_path||'';
+  renderStores();
+  if(s.items_ready){const d=await api('/api/items');items=d.items;stats=d.stats;afterParse();}
+}
+
+function renderStores(){
+  $('storeSelect').innerHTML=stores.length
+    ? stores.map((s,i)=>`<option value="${i}" ${i===active?'selected':''}>${esc(s.name)}（${s.client_id}）</option>`).join('')
+    : '<option value="">— 请先添加店铺 —</option>';
+  $('storeBody').innerHTML=stores.length
+    ? stores.map((s,i)=>`<tr class="${i===active?'on':''}"><td>${esc(s.name)}${i===active?' <span class="badge b-ok">当前</span>':''}</td><td>${esc(s.client_id)}</td><td>${esc(s.key_masked)}</td><td><button class="mini ghost" onclick="renameStore(${i})">改名</button> <button class="mini ghost" onclick="delStore(${i})">删除</button></td></tr>`).join('')
+    : '<tr><td colspan="4" class="note">暂无店铺，请在下方单独或批量添加</td></tr>';
+}
+
+async function refreshStores(){const s=await api('/api/state');stores=s.stores;active=s.active;renderStores();}
+
+async function addStore(){
+  const r=await api('/api/stores/add',{name:$('sName').value,client_id:$('sCid').value,api_key:$('sKey').value});
+  $('storeMsg').textContent=r.msg;$('storeMsg').className='msg '+(r.ok?'ok':'err');
+  if(r.ok){$('sName').value='';$('sCid').value='';$('sKey').value='';await refreshStores();}
+}
+
+async function bulkAddText(){
+  const r=await api('/api/stores/bulk',{text:$('bulkText').value});
+  if(r.ok){$('storeMsg').textContent=`批量添加完成：新增/更新 ${r.added} 个，跳过 ${r.skipped} 行`;$('storeMsg').className='msg ok';$('bulkText').value='';await refreshStores();}
+  else{$('storeMsg').textContent=r.msg;$('storeMsg').className='msg err';}
+}
+
+async function bulkAddXlsx(){
+  const f=$('xlsxFile').files[0];
+  if(!f){toast('请先选择 xlsx 文件');return;}
+  const b64=await new Promise(res=>{const rd=new FileReader();rd.onload=()=>res(String(rd.result).split(',')[1]);rd.readAsDataURL(f);});
+  const r=await api('/api/stores/bulk',{file_b64:b64});
+  if(r.ok){$('storeMsg').textContent=`xlsx导入完成：新增/更新 ${r.added} 个，跳过 ${r.skipped} 行`;$('storeMsg').className='msg ok';await refreshStores();}
+  else{$('storeMsg').textContent=r.msg;$('storeMsg').className='msg err';}
+}
+
+async function renameStore(i){
+  const n=prompt('输入新的店铺名：',stores[i].name);
+  if(!n||!n.trim())return;
+  const r=await api('/api/stores/rename',{index:i,name:n.trim()});
+  if(r.ok){
+    if(stats&&stats.store===stores[i].name){stats.store=n.trim();$('previewStore').textContent='店铺：'+n.trim();}
+    await refreshStores();toast('已改名');
+  }else toast(r.msg);
+}
+
+async function delStore(i){
+  if(!confirm(`删除店铺「${stores[i].name}」的API配置？`))return;
+  await api('/api/stores/delete',{index:i});
+  resetPreview();await refreshStores();
+}
+
+async function selectStore(i){
+  await api('/api/stores/select',{index:Number(i)});
+  active=Number(i);resetPreview();await refreshStores();
+  $('cfgMsg').textContent='已切换店铺，请重新拉取该店铺商品';$('cfgMsg').className='msg info';
+}
+
+function resetPreview(){
+  items=[];stats=null;selected=new Set();pushResults=[];
+  $('previewCard').classList.add('hidden');$('pushCard').classList.add('hidden');
+  $('resultBox').classList.add('hidden');$('parseBar').style.width='0';
+}
+
+async function saveConfig(){
+  await api('/api/config',{currency:$('currency').value,pricing_path:$('pricingPath').value,sheet:$('sheet').value});
+  $('cfgMsg').textContent='配置已保存';$('cfgMsg').className='msg ok';
+}
+
+async function testConn(){
+  $('cfgMsg').textContent='正在连接 OZON…';$('cfgMsg').className='msg info';
+  const r=await api('/api/test',{});
+  $('cfgMsg').textContent=r.msg;$('cfgMsg').className='msg '+(r.ok?'ok':'err');
+}
+
+async function startParse(){
+  await saveConfig();
+  $('parseBtn').disabled=true;$('syncBtn').disabled=true;
+  const r=await api('/api/parse',{});
+  if(!r.ok){$('parseMsg').textContent=r.msg;$('parseMsg').className='msg err';$('parseBtn').disabled=false;$('syncBtn').disabled=false;return;}
+  pollParse();
+}
+
+async function startSync(){
+  await saveConfig();
+  $('parseBtn').disabled=true;$('syncBtn').disabled=true;
+  const r=await api('/api/sync_pricing',{});
+  if(!r.ok){$('parseMsg').textContent=r.msg;$('parseMsg').className='msg err';$('parseBtn').disabled=false;$('syncBtn').disabled=false;return;}
+  pollParse();
+}
+
+async function pollParse(){
+  const s=await api('/api/state');
+  $('parseBar').style.width=(s.parse.progress||0)+'%';
+  if(s.parse.error){$('parseMsg').textContent='出错: '+s.parse.error;$('parseMsg').className='msg err';$('parseBtn').disabled=false;$('syncBtn').disabled=false;return;}
+  $('parseMsg').textContent=s.parse.stage+'… '+(s.parse.progress||0)+'%';$('parseMsg').className='msg info';
+  if(s.parse.running){setTimeout(pollParse,800);return;}
+  const d=await api('/api/items');items=d.items;stats=d.stats;
+  $('parseBtn').disabled=false;$('syncBtn').disabled=false;
+  $('parseMsg').textContent=`完成：「${stats.store}」${stats.total} 个商品，可改价 ${stats.ok} 个，未匹配 ${stats.unmatched} 个`;$('parseMsg').className='msg ok';
+  afterParse();
+}
+
+function afterParse(){
+  selected=new Set(items.filter(x=>x.status==='ok').map(x=>x.offer_id));
+  filter='all';page=0;
+  $('previewCard').classList.remove('hidden');
+  $('pushCard').classList.remove('hidden');
+  $('previewStore').textContent='店铺：'+(stats.store||'');
+  renderStats();renderTabs();renderTable();
+}
+
+function renderStats(){
+  const s=stats;
+  $('stats').innerHTML=[
+    ['店铺商品',s.total,'b'],['可改价',s.ok,'g'],['价格异常',s.warn,'a'],
+    ['无变化',s.same,''],['未匹配',s.unmatched,'r'],
+    ['当前参与弹性',items.filter(x=>x.elastic==='已加入弹性').length,'a'],
+    ['加入过已退出',items.filter(x=>x.elastic==='加入过已退出').length,'b']
+  ].map(([t,n,c])=>`<div class="stat ${c}"><div class="n">${n}</div><div class="t">${t}</div></div>`).join('');
+}
+
+function renderTabs(){
+  const defs=[['all','全部'],['ok','可改价'],['warn','价格异常'],['same','无变化'],['unmatched','未匹配']];
+  $('tabs').innerHTML=defs.map(([k,t])=>{
+    const n=k==='all'?items.length:items.filter(x=>x.status===k).length;
+    return `<div class="tab ${filter===k?'on':''}" onclick="filter='${k}';page=0;renderTabs();renderTable()">${t} ${n}</div>`;
+  }).join('');
+}
+
+function filtered(){
+  const q=$('search').value.trim().toLowerCase();
+  const ef=$('elasticFilter').value;
+  return items.filter(x=>(filter==='all'||x.status===filter)&&(!ef||x.elastic===ef)&&
+    (!q||x.offer_id.toLowerCase().includes(q)||(x.name||'').toLowerCase().includes(q)));
+}
+
+function renderTable(){
+  const list=filtered();
+  const pages=Math.max(1,Math.ceil(list.length/PAGE));
+  page=Math.min(Math.max(0,page),pages-1);
+  const slice=list.slice(page*PAGE,(page+1)*PAGE);
+  $('tbody').innerHTML=slice.map(x=>{
+    const canPush=x.status!=='unmatched'&&x.new_max!=null;
+    const chk=canPush?`<input type="checkbox" ${selected.has(x.offer_id)?'checked':''} onclick="toggleOne('${esc(x.offer_id)}',this.checked)">`:'';
+    let diff='—';
+    if(x.new_max!=null&&x.cur_max!=null){
+      const d=x.new_max-x.cur_max;
+      diff=d===0?'0':`<span class="${d>0?'up':'down'}">${d>0?'+':''}${d.toFixed(2)}</span>`;
+    }
+    const [t,c]=STATUS[x.status];
+    const ec={'已加入弹性':'b-warn','加入过已退出':'b-info','未加入过':'b-same'}[x.elastic]||'b-same';
+    const etitle=(x.actions||'')+(x.elastic_boost!=null?` | 当前弹性提升: ${x.elastic_boost}%`:'')+(x.elastic_mode?` | 加入方式: ${x.elastic_mode}`:'');
+    return `<tr><td>${chk}</td><td>${esc(x.offer_id)}</td><td title="${esc(x.name)}">${esc((x.name||'').slice(0,26))}</td>
+      <td class="num">${fmt(x.cur_old)}</td><td class="num">${fmt(x.cur_max)}</td>
+      <td class="num">${fmt(x.new_old)}</td><td class="num"><b>${fmt(x.new_max)}</b></td>
+      <td class="num">${diff}</td><td><span class="badge ${c}">${t}</span></td>
+      <td><span class="badge ${ec}" title="${esc(etitle)}">${esc(x.elastic||'—')}</span></td>
+      <td class="note">${esc(x.note||'')}</td></tr>`;
+  }).join('');
+  $('pageInfo').textContent=`第 ${page+1}/${pages} 页 · 共 ${list.length} 条`;
+  $('selInfo').textContent=`已选 ${selected.size} 个产品`;
+}
+
+function toggleOne(id,on){on?selected.add(id):selected.delete(id);$('selInfo').textContent=`已选 ${selected.size} 个产品`;}
+function togglePage(on){filtered().slice(page*PAGE,(page+1)*PAGE).forEach(x=>{if(x.status!=='unmatched'&&x.new_max!=null)on?selected.add(x.offer_id):selected.delete(x.offer_id);});renderTable();}
+function selectFiltered(on){filtered().forEach(x=>{if(x.status!=='unmatched'&&x.new_max!=null)on?selected.add(x.offer_id):selected.delete(x.offer_id);});renderTable();}
+
+function confirmPush(){
+  if(!selected.size){toast('请先勾选要改价的产品');return;}
+  const warn=items.filter(x=>selected.has(x.offer_id)&&x.status==='warn').length;
+  $('modalText').innerHTML=`即将修改店铺「<b>${esc(stats.store||'')}</b>」<b>${selected.size}</b> 个产品的线上价格`+(warn?`，其中 <b style="color:var(--amber)">${warn}</b> 个标记为「价格异常」（可能被OZON拒绝）`:'')+'。<br>新最高价=定价表目标售价，划线价保持不变。';
+  $('modalMask').style.display='flex';
+}
+function hideModal(){$('modalMask').style.display='none';}
+
+async function doPush(){
+  hideModal();
+  $('pushBtn').disabled=true;
+  const r=await api('/api/push',{offer_ids:[...selected]});
+  if(!r.ok){$('pushMsg').textContent=r.msg;$('pushMsg').className='msg err';$('pushBtn').disabled=false;return;}
+  pollPush();
+}
+
+async function pollPush(){
+  const s=await api('/api/push_status');
+  const pct=s.total?Math.round(s.done/s.total*100):0;
+  $('pushBar').style.width=pct+'%';
+  $('pushMsg').textContent=`推送中 ${s.done}/${s.total} · 成功 ${s.ok} · 失败 ${s.fail}`;
+  $('pushMsg').className='msg info';
+  pushResults=s.results||[];
+  renderResults();
+  if(s.running){setTimeout(pollPush,1000);return;}
+  $('pushBtn').disabled=false;
+  $('pushMsg').textContent=`推送完成：成功 ${s.ok}，失败 ${s.fail}`+(s.error?('，错误: '+s.error):'');
+  $('pushMsg').className='msg '+(s.fail||s.error?'err':'ok');
+}
+
+function renderResults(){
+  if(!pushResults.length)return;
+  $('resultBox').classList.remove('hidden');
+  $('resultBody').innerHTML=pushResults.map(r=>
+    `<tr><td>${esc(r.offer_id)}</td><td><span class="badge ${r.ok?'b-ok':'b-unmatched'}">${r.ok?'成功':'失败'}</span></td><td class="note">${esc(r.msg||'')}</td></tr>`).join('');
+}
+
+function exportUnmatched(){
+  const un=items.filter(x=>x.status==='unmatched');
+  if(!un.length){toast('当前没有未匹配商品');return;}
+  const rows=[['店铺','货号','SKU(product_id)','商品名','当前划线价','当前最高价','弹性状态','原因']];
+  un.forEach(x=>rows.push([stats?.store||'',x.offer_id,x.sku,x.name,x.cur_old,x.cur_max,x.elastic||'',x.note||'']));
+  const csv='\ufeff'+rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download='OZON未匹配商品_'+new Date().toISOString().slice(0,10)+'.csv';a.click();
+  toast(`已导出 ${un.length} 个未匹配商品`);
+}
+
+function exportCSV(){
+  const rows=[['店铺','货号','SKU','商品名','当前划线价','当前最高价','新划线价','新最高价','状态','弹性状态','自动加入开关','备注','推送结果']];
+  const rmap={};pushResults.forEach(r=>rmap[r.offer_id]=(r.ok?'成功':'失败')+': '+r.msg);
+  items.forEach(x=>rows.push([stats?.store||'',x.offer_id,x.sku,x.name,x.cur_old,x.cur_max,x.new_old,x.new_max,STATUS[x.status][0],x.elastic||'',x.auto_add?'开':'关',x.note||'',rmap[x.offer_id]||'']));
+  const csv='\ufeff'+rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download='OZON改价结果_'+new Date().toISOString().slice(0,10)+'.csv';a.click();
+}
+
+async function loadVersion(){
+  const v=await api('/api/version');
+  $('curVer').value='v'+v.version;
+  $('updateRepo').value=v.repo||'';
+}
+async function saveRepo(){
+  await api('/api/config',{update_repo:$('updateRepo').value.trim()});
+  $('updMsg').textContent='更新源已保存';$('updMsg').className='msg ok';
+}
+async function checkUpdate(){
+  $('updMsg').textContent='正在检查更新…';$('updMsg').className='msg info';
+  const r=await api('/api/check_update',{repo:$('updateRepo').value.trim()});
+  if(!r.ok){$('updMsg').textContent=r.msg;$('updMsg').className='msg err';return;}
+  if(!r.has_update){$('updMsg').textContent=`已是最新版本 v${r.current}`;$('updMsg').className='msg ok';return;}
+  if(confirm(`发现新版本 v${r.latest}（当前 v${r.current}）。\n更新说明：${r.notes||'无'}\n\n立即更新？更新后服务自动重启，本机密钥与历史不受影响。`)){doUpdate();}
+}
+async function doUpdate(){
+  $('updMsg').textContent='正在下载更新…';$('updMsg').className='msg info';
+  const r=await api('/api/do_update',{});
+  if(!r.ok){$('updMsg').textContent=r.msg;$('updMsg').className='msg err';return;}
+  $('updMsg').textContent=`已更新到 v${r.version}，服务重启中…`;$('updMsg').className='msg ok';
+  setTimeout(waitRestart,2500);
+}
+async function waitRestart(){
+  try{await api('/api/version');location.reload();}
+  catch(e){setTimeout(waitRestart,1500);}
+}
+
+init();
+loadVersion();
+</script>
+</body>
+</html>
