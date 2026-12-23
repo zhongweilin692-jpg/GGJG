@@ -1,5 +1,5 @@
 {
-  "version": "1.3.0",
+  "version": "1.3.1",
   "files": ["server.py", "index.html"],
-  "notes": "新增网页版：GitHub Pages 打开即用，浏览器直连OZON，无需安装Python；本地版功能不变"
+  "notes": "网页版修复：超大xlsx解析失败时明确提示改用CSV（WPS另存为CSV即可）；CSV支持表头自动识别"
 }

@@ -133,7 +133,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
     <button class="ghost" onclick="saveConfig()">保存路径</button>
   </div>
   <div class="row hidden" id="fileRow">
-    <div class="field wide"><label>定价表文件（xlsx / csv；超大文件建议导出为 CSV，浏览器解析更快）</label><input type="file" id="pfile" accept=".xlsx,.xlsm,.csv"></div>
+    <div class="field wide"><label>定价表文件（csv 推荐；xlsx 仅适合小表，超大表浏览器解析不了会自动提示）</label><input type="file" id="pfile" accept=".xlsx,.xlsm,.csv"></div>
     <div class="field" style="max-width:180px"><label>工作表名（可改）</label><input id="sheetW" placeholder="增税后"></div>
   </div>
   <div class="row" style="margin-top:10px" id="advRow">
@@ -437,7 +437,7 @@ function loadScript(src){return new Promise((res,rej)=>{const s=document.createE
 async function readWorkbook(f){
   if(!window.XLSX) await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
   const buf=await f.arrayBuffer();
-  return window.XLSX.read(buf,{type:'array',dense:true});
+  return window.XLSX.read(buf,{type:'array'});
 }
 function sheetRows(wb,name){
   const ws=wb.Sheets[name];
@@ -467,17 +467,27 @@ async function parsePricingWeb(){
   if(/\.csv$/i.test(f.name)){
     const text=await f.text();
     rows=text.split(/\r?\n/).map(line=>line.split(/[,\t;]/));
-    const hdr=detectLayoutJS(rows)||[0,0,6];
+    const hdr=detectLayoutJS(rows);
+    if(!hdr){
+      const sc=colIdx($('skuCol').value.trim()), pc=colIdx($('priceCol').value.trim()), ds=$('dataStart').value.trim();
+      if(sc===null||pc===null) throw new Error('未识别到「SKU名称/目标售价」表头，请手动填写列字母和数据起始行');
+      rows=buildMap(rows,(ds?Number(ds)-1:0),sc,pc,[ (ds?Number(ds)-2:0),sc,pc]);
+      return rows;
+    }
     return buildMap(rows,hdr[0]+1,hdr[1],hdr[2],hdr);
   }
   const wb=await readWorkbook(f);
+  if(!wb.SheetNames.includes(sheetName)&&wb.SheetNames.length>1)
+    throw new Error(`定价表中没有工作表「${sheetName}」，现有: ${wb.SheetNames.join('、')}`);
   const name=wb.SheetNames.includes(sheetName)?sheetName:wb.SheetNames[0];
   rows=sheetRows(wb,name);
+  if(!rows.length) throw new Error(`xlsx 解析失败：工作表「${name}」内容过大（浏览器解析上限）。请在 WPS/Excel 中打开该表 → 选中「${sheetName}」工作表 → 另存为 CSV（UTF-8）→ 重新选择 CSV 文件上传`);
   let hdr=detectLayoutJS(rows);
   const sc=colIdx($('skuCol').value.trim()), pc=colIdx($('priceCol').value.trim()), ds=$('dataStart').value.trim();
-  if(!hdr){ if(sc===null||pc===null) throw new Error('未识别到「SKU名称/目标售价」表头，请手动填写列字母'); hdr=[(ds?Number(ds)-2:31),sc,pc]; }
-  const start=(hdr[0])+1;
-  return buildMap(rows,start,hdr[1],hdr[2],hdr);
+  if(!hdr){ if(sc===null||pc===null) throw new Error('未识别到「SKU名称/目标售价」表头，请手动填写列字母（如 A、G）和数据起始行（如 33）'); hdr=[(ds?Number(ds)-2:31),sc,pc]; }
+  const pr=buildMap(rows,hdr[0]+1,hdr[1],hdr[2],hdr);
+  if(!pr.rows) throw new Error(`未从工作表「${name}」读到任何 SKU 数据。请确认工作表名正确，或将该表另存为 CSV 后上传`);
+  return pr;
 }
 function buildMap(rows,start,si,pi,hdr){
   const map={},conflicts=new Set();let n=0;
