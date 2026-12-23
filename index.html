@@ -133,7 +133,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
     <button class="ghost" onclick="saveConfig()">保存路径</button>
   </div>
   <div class="row hidden" id="fileRow">
-    <div class="field wide"><label>定价表文件（csv 推荐；xlsx 仅适合小表，超大表浏览器解析不了会自动提示）</label><input type="file" id="pfile" accept=".xlsx,.xlsm,.csv"></div>
+    <div class="field wide"><label>定价表文件（xlsx / csv 均可，超大 xlsx 也能直接解析）</label><input type="file" id="pfile" accept=".xlsx,.xlsm,.csv"></div>
     <div class="field" style="max-width:180px"><label>工作表名（可改）</label><input id="sheetW" placeholder="增税后"></div>
   </div>
   <div class="row" style="margin-top:10px" id="advRow">
@@ -433,7 +433,7 @@ async function testConn(){
 }
 
 /* ---------- 定价表解析（web模式） ---------- */
-function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('CDN加载失败'));document.head.appendChild(s);});}
+async function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('CDN加载失败: '+src));document.head.appendChild(s);});}
 async function readWorkbook(f){
   if(!window.XLSX) await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
   const buf=await f.arrayBuffer();
@@ -442,6 +442,99 @@ async function readWorkbook(f){
 function sheetRows(wb,name){
   const ws=wb.Sheets[name];
   return window.XLSX.utils.sheet_to_json(ws,{header:1,defval:null});
+}
+/* ---------- xlsx 流式解析（支持超大表，只扫需要的列） ---------- */
+async function parseXlsxStreaming(f, sheetName, skuL, priceL, dataStart, onProg){
+  if(!window.fflate) await loadScript('https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js');
+  const u8 = new Uint8Array(await f.arrayBuffer());
+  const dec = new TextDecoder('utf-8');
+  const small = fflate.unzipSync(u8, {filter:x=>['xl/workbook.xml','xl/_rels/workbook.xml.rels','xl/sharedStrings.xml'].includes(x.name)});
+  if(!small['xl/workbook.xml']) throw new Error('不是有效的 xlsx 文件（缺 workbook.xml）');
+  const wbXml = dec.decode(small['xl/workbook.xml']);
+  const relsXml = dec.decode(small['xl/_rels/workbook.xml.rels']||new Uint8Array());
+  const esc2 = sheetName.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  let sm = wbXml.match(new RegExp('<sheet[^>]*name="'+esc2+'"[^>]*r:id="(rId\\d+)"'));
+  if(!sm){
+    const names=[...wbXml.matchAll(/<sheet[^>]*name="([^"]+)"/g)].map(x=>x[1]);
+    throw new Error(`定价表中没有工作表「${sheetName}」，现有: ${names.join('、')}`);
+  }
+  const rel = [...relsXml.matchAll(/<Relationship[^>]*Id="(rId\d+)"[^>]*Target="([^"]+)"/g)].find(x=>x[1]===sm[1]);
+  const sheetPath = 'xl/'+rel[2].replace(/^\/+/,'');
+  const sst = [];
+  if(small['xl/sharedStrings.xml']){
+    const sstXml = dec.decode(small['xl/sharedStrings.xml']);
+    for(const si of sstXml.split('</si>')){
+      if(!/<si[ >]/.test(si))continue;
+      let s='';const re=/<t[^>]*>([^<]*)<\/t>/g;let mm;
+      while((mm=re.exec(si)))s+=mm[1];
+      sst.push(s);
+    }
+  }
+  onProg && onProg(15);
+  const big = fflate.unzipSync(u8,{filter:x=>x.name===sheetPath});
+  const bytes = big[sheetPath];
+  if(!bytes || !bytes.length) throw new Error('无法读取工作表数据（文件可能损坏）');
+  onProg && onProg(45);
+  const cellVal=(attrs,inner)=>{
+    if(/t="s"/.test(attrs)){const m=inner.match(/<v>([^<]*)<\/v>/);return m?sst[+m[1]]:null;}
+    if(/t="inlineStr"/.test(attrs)){const m=inner.match(/<is>[\s\S]*?<t[^>]*>([^<]*)<\/t>/);return m?m[1]:null;}
+    const m=inner.match(/<v>([^<]*)<\/v>/);return m?m[1]:null;
+  };
+  const map=new Map(); const conflicts=new Set();
+  let hdrRow=0, si=skuL, pi=priceL, rowCount=0;
+  let pending='';
+  const CHUNK=32*1048576;
+  function processRow(xml){
+    const rm=xml.match(/<row[^>]* r="(\d+)"/);
+    if(!rm)return;
+    const rnum=+rm[1];
+    const re=/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+    let mm;
+    if(!hdrRow && si===null){
+      const cells={};
+      while((mm=re.exec(xml)))cells[mm[1]]=cellVal(mm[2]||'',mm[3]||'');
+      const skuKw=['SKU名称','SKU名','货号'], priceKw=['目标售价','目标价'];
+      let a=null,g=null;
+      for(const [col,v] of Object.entries(cells)){
+        const t=String(v??'').replace(/\s/g,'').toUpperCase();
+        if(a===null&&skuKw.some(k=>t.includes(k.toUpperCase())))a=col;
+        if(g===null&&priceKw.some(k=>t.includes(k)))g=col;
+      }
+      if(a&&g){hdrRow=rnum;si=colIdx(a);pi=colIdx(g);}
+      return;
+    }
+    let aVal=null,gVal=null;
+    const sa=colLetter(si), sp=colLetter(pi);
+    while((mm=re.exec(xml))){
+      if(mm[1]!==sa&&mm[1]!==sp)continue;
+      const val=cellVal(mm[2]||'',mm[3]||'');
+      if(mm[1]===sa)aVal=val;else gVal=val;
+    }
+    if(!hdrRow && dataStart && rnum<dataStart) return;
+    if(!hdrRow) hdrRow=rnum-1;
+    if(rnum>hdrRow && aVal!=null && String(aVal).trim()!==''){
+      rowCount++;
+      const k=String(aVal).trim();
+      const g=(gVal!=null&&gVal!=='')?Number(gVal):null;
+      if(map.has(k)&&map.get(k)!==g)conflicts.add(k);
+      map.set(k,g);
+    }
+  }
+  for(let off=0;off<bytes.length;off+=CHUNK){
+    pending+=dec.decode(bytes.subarray(off,Math.min(off+CHUNK,bytes.length)),{stream:true});
+    let idx;
+    while((idx=pending.indexOf('</row>'))>=0){
+      const start=pending.lastIndexOf('<row',idx);
+      if(start<0){pending=pending.slice(idx+6);continue;}
+      processRow(pending.slice(start,idx+6));
+      pending=pending.slice(idx+6);
+    }
+    if(pending.length>96*1048576)pending=pending.slice(-2*1048576);
+    onProg && onProg(Math.min(45+Math.round(off/bytes.length*50),95));
+  }
+  if(!si&&si!==0) throw new Error('未识别到「SKU名称/目标售价」表头，请手动填写列字母（如 A、G）');
+  return {map:Object.fromEntries(map),conflicts:[...conflicts],rows:rowCount,
+          layout:`表头第${hdrRow}行 · SKU列${colLetter(si)} · 售价列${colLetter(pi)}`};
 }
 function colIdx(s){s=String(s).trim().toUpperCase();if(!s||!/^[A-Z]+$/.test(s))return null;let n=0;for(const ch of s)n=n*26+(ch.charCodeAt(0)-64);return n-1;}
 function colLetter(i){let s='';i++;while(i>0){const r=(i-1)%26;s=String.fromCharCode(65+r)+s;i=Math.floor((i-1)/26);}return s;}
@@ -459,7 +552,7 @@ function detectLayoutJS(rows){
   }
   return null;
 }
-async function parsePricingWeb(){
+async function parsePricingWeb(onProg){
   const f=$('pfile').files[0];
   if(!f) throw new Error('请先选择定价表文件');
   const sheetName=($('sheetW').value||'增税后').trim();
@@ -476,18 +569,17 @@ async function parsePricingWeb(){
     }
     return buildMap(rows,hdr[0]+1,hdr[1],hdr[2],hdr);
   }
-  const wb=await readWorkbook(f);
-  if(!wb.SheetNames.includes(sheetName)&&wb.SheetNames.length>1)
-    throw new Error(`定价表中没有工作表「${sheetName}」，现有: ${wb.SheetNames.join('、')}`);
-  const name=wb.SheetNames.includes(sheetName)?sheetName:wb.SheetNames[0];
-  rows=sheetRows(wb,name);
-  if(!rows.length) throw new Error(`xlsx 解析失败：工作表「${name}」内容过大（浏览器解析上限）。请在 WPS/Excel 中打开该表 → 选中「${sheetName}」工作表 → 另存为 CSV（UTF-8）→ 重新选择 CSV 文件上传`);
-  let hdr=detectLayoutJS(rows);
-  const sc=colIdx($('skuCol').value.trim()), pc=colIdx($('priceCol').value.trim()), ds=$('dataStart').value.trim();
-  if(!hdr){ if(sc===null||pc===null) throw new Error('未识别到「SKU名称/目标售价」表头，请手动填写列字母（如 A、G）和数据起始行（如 33）'); hdr=[(ds?Number(ds)-2:31),sc,pc]; }
-  const pr=buildMap(rows,hdr[0]+1,hdr[1],hdr[2],hdr);
-  if(!pr.rows) throw new Error(`未从工作表「${name}」读到任何 SKU 数据。请确认工作表名正确，或将该表另存为 CSV 后上传`);
-  return pr;
+  const wb=null; // xlsx 走流式解析
+  const sc0=$('skuCol').value.trim(), pc0=$('priceCol').value.trim(), ds0=$('dataStart').value.trim();
+  const sc=(sc0&&sc0.toLowerCase()!=='auto')?colIdx(sc0):null;
+  const pc=(pc0&&pc0.toLowerCase()!=='auto')?colIdx(pc0):null;
+  const ds=ds0&&ds0.toLowerCase()!=='auto'?Number(ds0):null;
+  try{
+    return await parseXlsxStreaming(f, sheetName, sc, pc, ds, onProg);
+  }catch(e){
+    if(/CDN加载失败/.test(e.message)) throw new Error('解析组件加载失败（网络问题），可改用 CSV：WPS 打开该表 → 另存为 CSV UTF-8 → 上传 CSV');
+    throw e;
+  }
 }
 function buildMap(rows,start,si,pi,hdr){
   const map={},conflicts=new Set();let n=0;
@@ -581,8 +673,8 @@ async function startParse(){
       }
     }catch(e){console.warn('弹性名单失败',e);}
     tpl.forEach(x=>{const info=emap[x.sku];x.elastic_now=!!info;x.elastic_boost=info?info.boost:null;x.elastic_mode=info?info.mode:'';});bar(65);
-    $('parseMsg').textContent='解析定价表（大文件请稍候）…';
-    const pr=await parsePricingWeb();bar(90);
+    $('parseMsg').textContent='流式解析定价表（超大表约10–60秒）…';
+    const pr=await parsePricingWeb(p=>bar(p));bar(95);
     const {items:its,stats:stt}=matchItems(tpl,pr.map,new Set(pr.conflicts),pr.rows);
     stt.pricing_rows=pr.rows;stt.layout=pr.layout;stt.store=st.name;
     updateHistoryWeb(st.client_id,its);

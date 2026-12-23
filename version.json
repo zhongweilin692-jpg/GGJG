@@ -1,5 +1,5 @@
 {
-  "version": "1.3.1",
+  "version": "1.3.2",
   "files": ["server.py", "index.html"],
-  "notes": "网页版修复：超大xlsx解析失败时明确提示改用CSV（WPS另存为CSV即可）；CSV支持表头自动识别"
+  "notes": "网页版改用流式xlsx解析：超大定价表(178MB/47万行)也能直接上传，约5-60秒完成，无需转CSV"
 }
