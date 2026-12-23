@@ -16,7 +16,7 @@ os.makedirs(DATA, exist_ok=True)
 CONFIG_PATH = os.path.join(DATA, "config.json")
 OZON = "https://api-seller.ozon.ru"
 PORT = 8765
-VERSION = "1.2.7"
+VERSION = "1.3.0"
 RAW = "https://raw.githubusercontent.com"
 UPDATE_FILES = {"server.py", "index.html", "README.md", "requirements.txt", "start.bat", "version.json"}
 
