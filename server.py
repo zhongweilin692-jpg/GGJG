@@ -16,7 +16,7 @@ os.makedirs(DATA, exist_ok=True)
 CONFIG_PATH = os.path.join(DATA, "config.json")
 OZON = "https://api-seller.ozon.ru"
 PORT = 8765
-VERSION = "1.3.3"
+VERSION = "1.3.6"
 RAW = "https://raw.githubusercontent.com"
 UPDATE_FILES = {"server.py", "index.html", "README.md", "requirements.txt", "start.bat", "version.json"}
 
@@ -389,6 +389,11 @@ def do_parse():
         with LOCK:
             ITEMS = items
             ITEMS_STORE = store["name"]
+        try:
+            with open(os.path.join(DATA, "items_cache.json"), "w", encoding="utf-8") as f:
+                json.dump({"store": store["name"], "stats": stats, "items": items}, f, ensure_ascii=False)
+        except Exception:
+            pass
         PARSE.update(stage="完成", progress=100, stats=stats)
     except Exception as e:
         PARSE.update(error=f"{e}", stage="出错")
@@ -414,6 +419,11 @@ def do_sync():
         stats["layout"] = layout
         with LOCK:
             ITEMS = items
+        try:
+            with open(os.path.join(DATA, "items_cache.json"), "w", encoding="utf-8") as f:
+                json.dump({"store": store_name, "stats": stats, "items": items}, f, ensure_ascii=False)
+        except Exception:
+            pass
         PARSE.update(stage="完成", progress=100, stats=stats)
     except Exception as e:
         PARSE.update(error=f"{e}", stage="出错")
@@ -596,10 +606,21 @@ class H(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
 
     def do_GET(self):
+        global ITEMS_STORE
         if self.path in ("/", "/index.html"):
             with open(os.path.join(BASE, "index.html"), "rb") as f:
                 self._send(200, f.read(), "text/html; charset=utf-8")
         elif self.path == "/api/state":
+            cfg = load_config()
+            if not ITEMS:
+                try:
+                    with open(os.path.join(DATA, "items_cache.json"), encoding="utf-8") as f:
+                        d = json.load(f)
+                    with LOCK:
+                        ITEMS[:] = d["items"]; ITEMS_STORE = d.get("store", "")
+                    PARSE["stats"] = d.get("stats")
+                except Exception:
+                    pass
             cfg = load_config()
             stores = [{"name": s["name"], "client_id": s["client_id"], "key_masked": mask_key(s["api_key"])}
                       for s in cfg.get("stores") or []]

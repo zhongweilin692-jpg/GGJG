@@ -308,7 +308,14 @@ async function init(){
     const s=await api('/api/state');
     if(s.items_ready){const d=await api('/api/items');items=d.items;stats=d.stats;afterParse();}
     loadVersion();
+    setTimeout(autoCheck,1500);
   }else{
+    const c=lsGet('ozon_items_cache',null);
+    if(c&&c.items&&c.items.length&&curStore()&&c.store===curStore().name){
+      items=c.items;stats=c.stats;afterParse();
+      $('parseMsg').textContent=`已恢复 ${c.ts} 拉取的数据（${c.items.length} 个商品）。点「拉取店铺商品并匹配」可获取最新价格。`;
+      $('parseMsg').className='msg info';
+    }
     $('updCard').querySelector('.row').classList.add('hidden');
     $('updMsg').textContent='网页版每次打开都是最新版本，无需更新。密钥与弹性历史仅保存在当前浏览器。';
     $('verBadge').textContent='网页版';
@@ -718,6 +725,8 @@ function afterParse(){
   $('pushCard').classList.remove('hidden');
   $('previewStore').textContent='店铺：'+(stats.store||'');
   renderStats();renderTabs();renderTable();
+  if(MODE==='web'&&stats.store)
+    lsSet('ozon_items_cache',{store:stats.store,ts:new Date().toLocaleString(),items,stats});
 }
 function renderStats(){
   const s=stats;
@@ -880,6 +889,19 @@ async function checkUpdate(){
   if(!r.ok){$('updMsg').textContent=r.msg;$('updMsg').className='msg err';return;}
   if(!r.has_update){$('updMsg').textContent=`已是最新版本 v${r.current}`;$('updMsg').className='msg ok';return;}
   if(confirm(`发现新版本 v${r.latest}（当前 v${r.current}）。\n更新说明：${r.notes||'无'}\n\n立即更新？更新后服务自动重启，本机密钥与历史不受影响。`)){doUpdate();}
+}
+async function autoCheck(){
+  try{
+    const r=await api('/api/check_update',{repo:$('updateRepo').value.trim()});
+    if(r.ok&&r.has_update){
+      const bar=document.createElement('div');
+      bar.style.cssText='background:var(--blue);color:#fff;padding:10px 16px;text-align:center;font-size:14px';
+      bar.innerHTML=`发现新版本 v${r.latest}（当前 v${r.current}）—— <button class="mini" style="background:#fff;color:var(--blue);border:none;cursor:pointer;padding:4px 12px;border-radius:4px" onclick="doUpdate()">一键更新</button>`;
+      document.body.insertAdjacentHTML('afterbegin',bar);
+      $('updMsg').innerHTML=`发现新版本 v${r.latest}：${esc(r.notes||'')} <button class="mini primary" onclick="doUpdate()">立即更新</button>`;
+      $('updMsg').className='msg info';
+    }
+  }catch(e){}
 }
 async function doUpdate(){
   $('updMsg').textContent='正在下载更新…';$('updMsg').className='msg info';
