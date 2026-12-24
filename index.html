@@ -229,7 +229,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
   <div class="modal">
     <h3>确认推送改价</h3>
     <p id="modalText"></p>
-    <p style="color:var(--red)">此操作会直接修改线上店铺价格，请确认预览无误。</p>
+    <p style="color:var(--red)">此操作会直接修改线上店铺价格，请确认预览无误。手动改过价的商品以你填的价为准。</p>
     <div class="btns">
       <button class="ghost" onclick="hideModal()">取消</button>
       <button class="danger" onclick="doPush()">确认推送</button>
@@ -760,18 +760,31 @@ function renderTable(){
     const [t,c]=STATUS[x.status];
     const ec={'已加入弹性':'b-warn','加入过已退出':'b-info','未加入过':'b-same'}[x.elastic]||'b-same';
     const etitle=(x.actions||'')+(x.elastic_boost!=null?` | 当前弹性提升: ${x.elastic_boost}%`:'')+(x.elastic_mode?` | 加入方式: ${x.elastic_mode}`:'');
+    const maxCell=canPush
+      ?`<input type="number" step="0.01" min="0.01" value="${x.new_max}" style="width:92px;text-align:right;border:1px solid var(--border);border-radius:4px;padding:3px 4px" onchange="setManual('${esc(x.offer_id)}',this.value)" title="可直接修改推送价格">`
+      :`<b>${fmt(x.new_max)}</b>`;
+    const noteHtml=(x.manual?'<span class="badge b-warn">手动</span> ':'')+(x.note||'');
     return `<tr><td>${chk}</td><td>${esc(x.offer_id)}</td><td title="${esc(x.name)}">${esc((x.name||'').slice(0,26))}</td>
       <td>${esc(x.created||'—')}</td><td class="note">${isSale(x)?'<span class="badge b-ok">销售中</span>':esc(x.sale_status||'—')}</td>
       <td class="num">${fmt(x.cur_old)}</td><td class="num">${fmt(x.cur_max)}</td>
-      <td class="num">${fmt(x.new_old)}</td><td class="num"><b>${fmt(x.new_max)}</b></td>
+      <td class="num">${fmt(x.new_old)}</td><td class="num">${maxCell}</td>
       <td class="num">${diff}</td><td><span class="badge ${c}">${t}</span></td>
       <td><span class="badge ${ec}" title="${esc(etitle)}">${esc(x.elastic||'—')}</span></td>
-      <td class="note">${esc(x.note||'')}</td></tr>`;
+      <td class="note">${esc(noteHtml)}</td></tr>`;
   }).join('');
   $('pageInfo').textContent=`第 ${page+1}/${pages} 页 · 共 ${list.length} 条`;
   $('selInfo').textContent=`已选 ${selected.size} 个产品`;
 }
 function toggleOne(id,on){on?selected.add(id):selected.delete(id);$('selInfo').textContent=`已选 ${selected.size} 个产品`;}
+function setManual(id,v){
+  const x=items.find(y=>y.offer_id===id);if(!x)return;
+  const n=Number(v);
+  if(!isFinite(n)||n<=0){toast('请输入有效的价格（大于0）');renderTable();return;}
+  if(x._origMax==null)x._origMax=x.new_max;
+  x.new_max=n;x.manual=true;
+  if(!/手动/.test(x.note||''))x.note=(x.note?x.note+'；':'')+'手动改价';
+  renderTable();
+}
 function togglePage(on){filtered().slice(page*PAGE,(page+1)*PAGE).forEach(x=>{if(x.status!=='unmatched'&&x.new_max!=null)on?selected.add(x.offer_id):selected.delete(x.offer_id);});renderTable();}
 function selectFiltered(on){filtered().forEach(x=>{if(x.status!=='unmatched'&&x.new_max!=null)on?selected.add(x.offer_id):selected.delete(x.offer_id);});renderTable();}
 function confirmPush(){
