@@ -1,5 +1,5 @@
 {
-  "version": "1.3.8",
+  "version": "1.3.9",
   "files": ["server.py", "index.html"],
-  "notes": "网页版修复：商品缓存与弹性历史改存 IndexedDB（大容量），解决多店铺大数据下 localStorage 配额超限报错"
+  "notes": "打开页面改为Chrome优先且可在设置中切换；等服务就绪后再弹浏览器，避免拒绝连接"
 }

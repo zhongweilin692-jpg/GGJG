@@ -16,7 +16,7 @@ os.makedirs(DATA, exist_ok=True)
 CONFIG_PATH = os.path.join(DATA, "config.json")
 OZON = "https://api-seller.ozon.ru"
 PORT = 8765
-VERSION = "1.3.7"
+VERSION = "1.3.9"
 RAW = "https://raw.githubusercontent.com"
 UPDATE_FILES = {"server.py", "index.html", "README.md", "requirements.txt", "start.bat", "version.json"}
 
@@ -30,6 +30,7 @@ DEFAULTS = {
     "price_col": "auto",    # 目标售价列，如 G；auto=自动识别
     "data_start": "auto",   # 数据起始行号；auto=表头行下一行
     "update_repo": "zhongweilin692-jpg/GGJG",  # GitHub 更新源 owner/repo（仅下载代码，密钥永不上传）
+    "browser": "auto",     # 打开页面的浏览器：auto=Chrome优先 / chrome / edge
 }
 
 def load_config():
@@ -643,7 +644,7 @@ class H(BaseHTTPRequestHandler):
             cfg = load_config()
             stores = [{"name": s["name"], "client_id": s["client_id"], "key_masked": mask_key(s["api_key"])}
                       for s in cfg.get("stores") or []]
-            self._send(200, {"config": {k: cfg[k] for k in ("currency", "pricing_path", "sheet", "sku_col", "price_col", "data_start")},
+            self._send(200, {"config": {k: cfg[k] for k in ("currency", "pricing_path", "sheet", "sku_col", "price_col", "data_start", "browser")},
                              "stores": stores, "active": cfg.get("active", 0),
                              "parse": PARSE, "push": PUSH, "items_ready": bool(ITEMS), "items_store": ITEMS_STORE})
         elif self.path == "/api/version":
@@ -666,7 +667,7 @@ class H(BaseHTTPRequestHandler):
         cfg = load_config()
 
         if self.path == "/api/config":
-            for k in ("currency", "pricing_path", "sheet", "update_repo", "sku_col", "price_col", "data_start"):
+            for k in ("currency", "pricing_path", "sheet", "update_repo", "sku_col", "price_col", "data_start", "browser"):
                 if k in body and body[k] is not None:
                     cfg[k] = str(body[k]).strip()
             save_config(cfg)
@@ -843,7 +844,7 @@ if __name__ == "__main__":
         srv = Server(("127.0.0.1", PORT), H)
     except OSError:
         print(f"[提示] 工作台已在运行，正在为你打开 {url} （本窗口稍后自动关闭）", flush=True)
-        open_browser(url)
+        open_browser(url, cfg=None)
         time.sleep(2)
         sys.exit(0)
     print(f"OZON 改价工作台已启动: {url}  （关闭本窗口即退出服务）", flush=True)

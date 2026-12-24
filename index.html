@@ -217,8 +217,11 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
   <h2>版本与更新</h2>
   <div class="row">
     <div class="field" style="max-width:160px"><label>当前版本</label><input id="curVer" disabled></div>
+    <div class="field" style="max-width:170px"><label>启动浏览器</label>
+      <select id="browserSel"><option value="auto">自动（Chrome优先）</option><option value="chrome">Chrome</option><option value="edge">Edge</option></select>
+    </div>
     <div class="field wide"><label>GitHub 更新源（owner/repo，只下载代码，密钥永不上传）</label><input id="updateRepo" placeholder="例如 yourname/ozon-price-workbench"></div>
-    <button class="ghost" onclick="saveRepo()">保存更新源</button>
+    <button class="ghost" onclick="saveRepo()">保存设置</button>
     <button class="primary" onclick="checkUpdate()">检查更新</button>
   </div>
   <div class="msg info" id="updMsg">密钥、弹性历史、缓存仅保存在本机，不会随代码分享或上传。</div>
@@ -889,11 +892,13 @@ async function loadVersion(){
     $('curVer').value='v'+v.version;
     $('updateRepo').value=v.repo||'';
     $('verBadge').textContent='v'+v.version;
+    const st=await api('/api/state');
+    $('browserSel').value=st.config.browser||'auto';
   }catch(e){ $('verBadge').textContent='未连接服务'; }
 }
 async function saveRepo(){
-  await api('/api/config',{update_repo:$('updateRepo').value.trim()});
-  $('updMsg').textContent='更新源已保存';$('updMsg').className='msg ok';
+  await api('/api/config',{update_repo:$('updateRepo').value.trim(),browser:$('browserSel').value});
+  $('updMsg').textContent='设置已保存（下次打开浏览器生效）';$('updMsg').className='msg ok';
 }
 async function checkUpdate(){
   $('updMsg').textContent='正在检查更新…';$('updMsg').className='msg info';
