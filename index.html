@@ -269,7 +269,11 @@ async function ozon(path,body,store,method='POST'){
 
 /* ---------- 店铺存取（统一层） ---------- */
 function lsGet(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}}
-function lsSet(k,v){localStorage.setItem(k,JSON.stringify(v))}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+/* IndexedDB：存大块数据（商品缓存/弹性历史），配额远大于 localStorage */
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('ozon_wb',1);r.onupgradeneeded=()=>{try{r.result.createObjectStore('kv')}catch(e){}};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+async function idbSet(k,v){try{const db=await idb();await new Promise((res,rej)=>{const tx=db.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});return true;}catch(e){return false;}}
+async function idbGet(k){try{const db=await idb();return await new Promise((res,rej)=>{const tx=db.transaction('kv','readonly');const rq=tx.objectStore('kv').get(k);rq.onsuccess=()=>res(rq.result);rq.onerror=()=>rej(rq.error);});}catch(e){return null;}}
 async function loadState(){
   if(MODE==='server'){
     const s=await api('/api/state');
@@ -310,7 +314,7 @@ async function init(){
     loadVersion();
     setTimeout(autoCheck,1500);
   }else{
-    const c=lsGet('ozon_items_cache',null);
+    const c=await idbGet('ozon_items_cache');
     if(c&&c.items&&c.items.length&&curStore()&&c.store===curStore().name){
       items=c.items;stats=c.stats;afterParse();
       $('parseMsg').textContent=`已恢复 ${c.ts} 拉取的数据（${c.items.length} 个商品）。点「拉取店铺商品并匹配」可获取最新价格。`;
@@ -624,15 +628,16 @@ function matchItems(tpl,map,conflictsSet,rows){
   return {items,stats:{total:items.length,ok:c('ok'),warn:c('warn'),same:c('same'),unmatched:c('unmatched'),
     conflict:items.filter(x=>x.conflict).length,pricing_rows:rows}};
 }
-function updateHistoryWeb(cid,items){
-  const h=lsGet(LS.hist(cid),{});const now=new Date().toLocaleString();
+async function updateHistoryWeb(cid,items){
+  const h=(await idbGet('ozon_hist_'+cid))||{};const now=new Date().toLocaleString();
   for(const x of items){
     const r=h[x.offer_id]||{ever_in:false,last_in:null};
     if(x.elastic_now){r.ever_in=true;r.last_in=now;}
     r.in_now=!!x.elastic_now;r.updated=now;h[x.offer_id]=r;
     x.elastic=r.in_now?'已加入弹性':(r.ever_in?'加入过已退出':'未加入过');
   }
-  lsSet(LS.hist(cid),h);
+  const ok=await idbSet('ozon_hist_'+cid,h);
+  if(!ok)toast('弹性历史保存失败（浏览器存储受限），本次结果仍可正常改价');
 }
 
 /* ---------- 拉取+匹配 ---------- */
@@ -690,7 +695,7 @@ async function startParse(){
     const pr=await parsePricingWeb(p=>bar(p));bar(95);
     const {items:its,stats:stt}=matchItems(tpl,pr.map,new Set(pr.conflicts),pr.rows);
     stt.pricing_rows=pr.rows;stt.layout=pr.layout;stt.store=st.name;
-    updateHistoryWeb(st.client_id,its);
+    await updateHistoryWeb(st.client_id,its);
     items=its;stats=stt;afterParse();bar(100);
     $('parseMsg').textContent=`完成：「${st.name}」${stt.total} 个商品，可改价 ${stt.ok} 个，未匹配 ${stt.unmatched} 个（定价表：${pr.layout}）`;$('parseMsg').className='msg ok';
   }catch(e){
@@ -726,7 +731,7 @@ function afterParse(){
   $('previewStore').textContent='店铺：'+(stats.store||'');
   renderStats();renderTabs();renderTable();
   if(MODE==='web'&&stats.store)
-    lsSet('ozon_items_cache',{store:stats.store,ts:new Date().toLocaleString(),items,stats});
+    idbSet('ozon_items_cache',{store:stats.store,ts:new Date().toLocaleString(),items,stats});
 }
 function renderStats(){
   const s=stats;
@@ -833,7 +838,7 @@ async function doPush(){
     const f=pushResults.filter(r=>!r.ok).length;
     $('pushMsg').textContent=`推送完成：成功 ${pushResults.length-f}，失败 ${f}`;$('pushMsg').className='msg '+(f?'err':'ok');
     renderStats();renderTabs();renderTable();
-    if(stats.store) lsSet('ozon_items_cache',{store:stats.store,ts:new Date().toLocaleString(),items,stats});
+    if(stats.store) idbSet('ozon_items_cache',{store:stats.store,ts:new Date().toLocaleString(),items,stats});
   }finally{$('pushBtn').disabled=false;}
 }
 async function pollPush(){
