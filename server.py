@@ -16,7 +16,7 @@ os.makedirs(DATA, exist_ok=True)
 CONFIG_PATH = os.path.join(DATA, "config.json")
 OZON = "https://api-seller.ozon.ru"
 PORT = 8765
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 RAW = "https://raw.githubusercontent.com"
 UPDATE_FILES = {"server.py", "index.html", "README.md", "requirements.txt", "start.bat", "version.json"}
 
@@ -257,12 +257,19 @@ def fetch_names(store, items):
         its = resp.get("items")
         if its is None:
             its = (resp.get("result") or {}).get("items") or []
-        return [(str(it.get("offer_id", "")), str(it.get("name", ""))[:80]) for it in its]
+        out = []
+        for it in its:
+            st = ((it.get("statuses") or {}).get("status_name")) or ""
+            out.append((str(it.get("offer_id", "")), str(it.get("name", ""))[:80],
+                        str(it.get("created_at") or "")[:10], st))
+        return out
     with ThreadPoolExecutor(max_workers=4) as ex:
-        for pairs in ex.map(one, batches):
-            names.update(pairs)
+        for rows in ex.map(one, batches):
+            for oid, nm, ct, st in rows:
+                names[oid] = (nm, ct, st)
     for x in items:
-        x["name"] = names.get(x["offer_id"], "")
+        nm, ct, st = names.get(x["offer_id"], ("", "", ""))
+        x["name"], x["created"], x["sale_status"] = nm, ct, st
 
 def match_items(tpl, pmap, conflicts, sheet, rows):
     items = []

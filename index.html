@@ -164,6 +164,12 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
       <option>加入过已退出</option>
       <option>未加入过</option>
     </select>
+    <span class="note">创建日期</span>
+    <input type="date" id="dFrom" onchange="page=0;renderTable()" style="border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:13px">
+    <span class="note">至</span>
+    <input type="date" id="dTo" onchange="page=0;renderTable()" style="border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:13px">
+    <label class="note" style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="onlySale" onchange="page=0;renderTable()">仅销售中</label>
+    <button class="ghost" onclick="$('dFrom').value='';$('dTo').value='';$('onlySale').checked=false;page=0;renderTable()">清除时间/状态筛选</button>
     <button class="ghost" onclick="selectFiltered(true)">全选当前筛选</button>
     <button class="ghost" onclick="selectFiltered(false)">取消全选</button>
     <button class="ghost" onclick="exportUnmatched()">导出未匹配 CSV</button>
@@ -174,7 +180,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
     <table>
       <thead><tr>
         <th><input type="checkbox" id="checkAll" onclick="togglePage(this.checked)"></th>
-        <th>货号</th><th>商品名</th>
+        <th>货号</th><th>商品名</th><th>创建日期</th><th>上架状态</th>
         <th>当前划线价</th><th>当前最高价</th>
         <th>新划线价</th><th>新最高价</th><th>变动</th><th>状态</th><th>弹性状态</th><th>备注</th>
       </tr></thead>
@@ -653,9 +659,9 @@ async function startParse(){
     const batches=[];for(let i=0;i<ids.length;i+=1000)batches.push(ids.slice(i,i+1000));
     for(let i=0;i<batches.length;i+=4){
       const rs=await Promise.all(batches.slice(i,i+4).map(b=>ozon('/v3/product/info/list',{offer_id:b,product_id:[],sku:[]},st).catch(()=>null)));
-      rs.forEach(r=>((r&&(r.items||((r.result||{}).items)))||[]).forEach(it=>names[String(it.offer_id)]=String(it.name||'').slice(0,80)));
+      rs.forEach(r=>((r&&(r.items||((r.result||{}).items)))||[]).forEach(it=>names[String(it.offer_id)]={n:String(it.name||'').slice(0,80),c:String(it.created_at||'').slice(0,10),s:String(((it.statuses)||{}).status_name||'')}));
     }
-    tpl.forEach(x=>x.name=names[x.offer_id]||'');bar(50);
+    tpl.forEach(x=>{const v=names[x.offer_id]||{};x.name=v.n||'';x.created=v.c||'';x.sale_status=v.s||'';});bar(50);
     $('parseMsg').textContent='拉取弹性促销参与名单…';
     let emap={};
     try{
@@ -729,10 +735,13 @@ function renderTabs(){
     return `<div class="tab ${filter===k?'on':''}" onclick="filter='${k}';page=0;renderTabs();renderTable()">${t} ${n}</div>`;
   }).join('');
 }
+function isSale(x){const s=x.sale_status||'';return /Прода|销售中|在售|IN_SALE/i.test(s);}
 function filtered(){
   const q=$('search').value.trim().toLowerCase();
   const ef=$('elasticFilter').value;
+  const df=$('dFrom').value, dt=$('dTo').value, os=$('onlySale').checked;
   return items.filter(x=>(filter==='all'||x.status===filter)&&(!ef||x.elastic===ef)&&
+    (!df||(x.created&&x.created>=df))&&(!dt||(x.created&&x.created<=dt))&&(!os||isSale(x))&&
     (!q||x.offer_id.toLowerCase().includes(q)||(x.name||'').toLowerCase().includes(q)));
 }
 function renderTable(){
@@ -752,6 +761,7 @@ function renderTable(){
     const ec={'已加入弹性':'b-warn','加入过已退出':'b-info','未加入过':'b-same'}[x.elastic]||'b-same';
     const etitle=(x.actions||'')+(x.elastic_boost!=null?` | 当前弹性提升: ${x.elastic_boost}%`:'')+(x.elastic_mode?` | 加入方式: ${x.elastic_mode}`:'');
     return `<tr><td>${chk}</td><td>${esc(x.offer_id)}</td><td title="${esc(x.name)}">${esc((x.name||'').slice(0,26))}</td>
+      <td>${esc(x.created||'—')}</td><td class="note">${isSale(x)?'<span class="badge b-ok">销售中</span>':esc(x.sale_status||'—')}</td>
       <td class="num">${fmt(x.cur_old)}</td><td class="num">${fmt(x.cur_max)}</td>
       <td class="num">${fmt(x.new_old)}</td><td class="num"><b>${fmt(x.new_max)}</b></td>
       <td class="num">${diff}</td><td><span class="badge ${c}">${t}</span></td>
@@ -823,14 +833,14 @@ function renderResults(){
 function exportUnmatched(){
   const un=items.filter(x=>x.status==='unmatched');
   if(!un.length){toast('当前没有未匹配商品');return;}
-  const rows=[['店铺','货号','SKU(product_id)','商品名','当前划线价','当前最高价','弹性状态','原因']];
-  un.forEach(x=>rows.push([stats?.store||'',x.offer_id,x.sku,x.name,x.cur_old,x.cur_max,x.elastic||'',x.note||'']));
+  const rows=[['店铺','货号','SKU(product_id)','商品名','创建日期','上架状态','当前划线价','当前最高价','弹性状态','原因']];
+  un.forEach(x=>rows.push([stats?.store||'',x.offer_id,x.sku,x.name,x.created||'',x.sale_status||'',x.cur_old,x.cur_max,x.elastic||'',x.note||'']));
   dlCsv(rows,'OZON未匹配商品');
 }
 function exportCSV(){
-  const rows=[['店铺','货号','SKU','商品名','当前划线价','当前最高价','新划线价','新最高价','状态','弹性状态','自动加入开关','备注','推送结果']];
+  const rows=[['店铺','货号','SKU','商品名','创建日期','上架状态','当前划线价','当前最高价','新划线价','新最高价','状态','弹性状态','自动加入开关','备注','推送结果']];
   const rmap={};pushResults.forEach(r=>rmap[r.offer_id]=(r.ok?'成功':'失败')+': '+r.msg);
-  items.forEach(x=>rows.push([stats?.store||'',x.offer_id,x.sku,x.name,x.cur_old,x.cur_max,x.new_old,x.new_max,STATUS[x.status][0],x.elastic||'',x.auto_add?'开':'关',x.note||'',rmap[x.offer_id]||'']));
+  items.forEach(x=>rows.push([stats?.store||'',x.offer_id,x.sku,x.name,x.created||'',x.sale_status||'',x.cur_old,x.cur_max,x.new_old,x.new_max,STATUS[x.status][0],x.elastic||'',x.auto_add?'开':'关',x.note||'',rmap[x.offer_id]||'']));
   dlCsv(rows,'OZON改价结果');
 }
 function dlCsv(rows,name){
