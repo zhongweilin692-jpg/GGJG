@@ -13,10 +13,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 BASE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(BASE, "data")
 os.makedirs(DATA, exist_ok=True)
+# pythonw 无窗口运行时 stdout/stderr 为 None，print 会崩溃——重定向到日志
+if sys.stdout is None:
+    sys.stdout = open(os.path.join(DATA, "server.log"), "a", buffering=1, encoding="utf-8")
+if sys.stderr is None:
+    sys.stderr = sys.stdout
 CONFIG_PATH = os.path.join(DATA, "config.json")
 OZON = "https://api-seller.ozon.ru"
 PORT = 8765
-VERSION = "1.3.9"
+VERSION = "1.3.11"
 RAW = "https://raw.githubusercontent.com"
 UPDATE_FILES = {"server.py", "index.html", "README.md", "requirements.txt", "start.bat", "version.json"}
 
@@ -807,32 +812,38 @@ class H(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     allow_reuse_address = False   # Windows下防止同端口重复绑定
 
-def open_browser(url):
-    """优先直接启动Edge/Chrome（绕过可能被劫持的URL关联），再退回系统方式"""
-    if sys.platform == "win32":
-        paths = [
-            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-            os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
-        ]
-        for p in paths:
-            if os.path.exists(p):
-                try:
-                    subprocess.Popen([p, "--new-window", url])
-                    return True
-                except Exception:
-                    continue
+def open_browser(url, cfg=None):
+    """等服务就绪后，用 Chrome/Edge 应用窗口模式打开（独立窗口，绝不走系统关联/默认浏览器）"""
+    cfg = cfg or load_config()
+    pref = str((cfg or {}).get("browser") or "auto").lower()
+    ready = False
+    for _ in range(40):                     # 最多等10秒，端口真正可访问后再弹
         try:
-            os.startfile(url)
-            return True
+            urllib.request.urlopen(url, timeout=1)
+            ready = True
+            break
+        except urllib.error.HTTPError:
+            ready = True
+            break
         except Exception:
-            pass
-    try:
-        webbrowser.open(url)
-        return True
-    except Exception:
+            time.sleep(0.25)
+    if sys.platform == "win32":
+        order = (["chrome", "edge"] if pref in ("auto", "chrome") else ["edge", "chrome"])
+        browser_paths = {
+            "chrome": [r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                       r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+                       os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe")],
+            "edge": [r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+                     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"],
+        }
+        for b in order:
+            for p in browser_paths[b]:
+                if os.path.exists(p):
+                    try:
+                        subprocess.Popen([p, "--app=" + url])
+                        return True
+                    except Exception:
+                        continue
         return False
 
 if __name__ == "__main__":
