@@ -16,7 +16,7 @@ os.makedirs(DATA, exist_ok=True)
 CONFIG_PATH = os.path.join(DATA, "config.json")
 OZON = "https://api-seller.ozon.ru"
 PORT = 8765
-VERSION = "1.3.6"
+VERSION = "1.3.7"
 RAW = "https://raw.githubusercontent.com"
 UPDATE_FILES = {"server.py", "index.html", "README.md", "requirements.txt", "start.bat", "version.json"}
 
@@ -464,6 +464,12 @@ def do_push(offer_ids):
                     msg = "; ".join(f"{e.get('code','')}: {e.get('message','')}" for e in errs) or ("已更新" if ok else "未更新")
                     PUSH["results"].append({"offer_id": r.get("offer_id", ""), "ok": ok, "msg": msg})
                     PUSH["ok" if ok else "fail"] += 1
+                    if ok:
+                        x = next((x for x in batch if x["offer_id"] == r.get("offer_id")), None)
+                        if x:
+                            x["cur_max"] = x["new_max"]
+                            x["status"] = "same"
+                            x["note"] = "已改价" + ("（手动）" if "手动" in (x.get("note") or "") else "")
             PUSH["done"] += len(batch)
             time.sleep(1.0)
     except Exception as e:
@@ -471,6 +477,19 @@ def do_push(offer_ids):
         traceback.print_exc()
     finally:
         PUSH["running"] = False
+        st = PARSE.get("stats")
+        if st:
+            with LOCK:
+                st["ok"] = sum(1 for x in ITEMS if x["status"] == "ok")
+                st["warn"] = sum(1 for x in ITEMS if x["status"] == "warn")
+                st["same"] = sum(1 for x in ITEMS if x["status"] == "same")
+                st["unmatched"] = sum(1 for x in ITEMS if x["status"] == "unmatched")
+            try:
+                with LOCK:
+                    with open(os.path.join(DATA, "items_cache.json"), "w", encoding="utf-8") as f:
+                        json.dump({"store": ITEMS_STORE, "stats": st, "items": ITEMS}, f, ensure_ascii=False)
+            except Exception:
+                pass
 
 # ---------- 店铺管理 ----------
 def add_store(cfg, name, client_id, api_key):

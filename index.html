@@ -823,6 +823,7 @@ async function doPush(){
         (d.result||[]).forEach(r=>{
           const errs=r.errors||[];const ok=!!r.updated&&!errs.length;
           pushResults.push({offer_id:r.offer_id,ok,msg:errs.map(e=>`${e.code}: ${e.message}`).join('; ')||(ok?'已更新':'未更新')});
+          if(ok){const x=items.find(y=>y.offer_id===r.offer_id);if(x){x.cur_max=x.new_max;x.status='same';x.note='已改价'+(/手动/.test(x.note||'')?'（手动）':'');}}
         });
       }catch(e){batch.forEach(x=>pushResults.push({offer_id:x.offer_id,ok:false,msg:e.message}));}
       $('pushBar').style.width=Math.round(pushResults.length/sel.length*100)+'%';
@@ -831,6 +832,8 @@ async function doPush(){
     }
     const f=pushResults.filter(r=>!r.ok).length;
     $('pushMsg').textContent=`推送完成：成功 ${pushResults.length-f}，失败 ${f}`;$('pushMsg').className='msg '+(f?'err':'ok');
+    renderStats();renderTabs();renderTable();
+    if(stats.store) lsSet('ozon_items_cache',{store:stats.store,ts:new Date().toLocaleString(),items,stats});
   }finally{$('pushBtn').disabled=false;}
 }
 async function pollPush(){
@@ -845,6 +848,10 @@ async function pollPush(){
   $('pushBtn').disabled=false;
   $('pushMsg').textContent=`推送完成：成功 ${s.ok}，失败 ${s.fail}`+(s.error?('，错误: '+s.error):'');
   $('pushMsg').className='msg '+(s.fail||s.error?'err':'ok');
+  if(MODE==='server'){
+    const d=await api('/api/items');
+    if(d.items&&d.items.length){items=d.items;stats=d.stats;renderStats();renderTabs();renderTable();}
+  }
 }
 function renderResults(){
   if(!pushResults.length)return;
